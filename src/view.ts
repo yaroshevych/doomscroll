@@ -1242,6 +1242,7 @@ export class DoomscrollView extends ItemView {
         excludeFolders: feedFilters.excludeFolders,
         excludeTags: feedFilters.excludeTags,
         excludeGlobs: feedFilters.excludeGlobs,
+        useObsidianExcludedFiles: feedFilters.useObsidianExcludedFiles !== false,
       },
     });
   }

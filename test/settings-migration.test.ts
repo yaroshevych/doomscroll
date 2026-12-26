@@ -82,6 +82,7 @@ test('migrates 0.2.0 single-feed settings and preserves them after restart', asy
 
   assert.deepEqual(plugin.getFeedFilters('default'), {
     ...settings, id: plugin.data.settings.id, name: 'Default feed',
+    useObsidianExcludedFiles: true,
     additionalFeeds: [], legacyFeedIds: {},
   });
   assert.match(plugin.data.settings.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

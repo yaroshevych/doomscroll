@@ -82,10 +82,25 @@ export class Indexer {
       excludeFolders: filters.excludeFolders,
       excludeTags: filters.excludeTags,
       excludeGlobs: filters.excludeGlobs,
+      useObsidianExcludedFiles: filters.useObsidianExcludedFiles !== false,
+      obsidianExcludedFiles:
+        filters.useObsidianExcludedFiles !== false
+          ? this.getObsidianExcludedFilters()
+          : [],
       searchQuery: filters.searchQuery,
       frontmatterImageProps: filters.frontmatterImageProps,
       showNonMarkdownFiles: filters.showNonMarkdownFiles,
     });
+  }
+
+  private getObsidianExcludedFilters(): string[] {
+    const vault = this.app.vault as unknown as {
+      getConfig?: (key: string) => unknown;
+    };
+    if (typeof vault.getConfig !== 'function') return [];
+    const value = vault.getConfig.call(this.app.vault, 'userIgnoreFilters');
+    if (!Array.isArray(value)) return [];
+    return value.filter((entry): entry is string => typeof entry === 'string');
   }
 
   getCandidateFiles(filters: FeedFilters = this.data.settings): TFile[] {
@@ -138,6 +153,10 @@ export class Indexer {
       .map((folderPath) => folderPath.replace(/\/+$/, ''))
       .filter((folderPath) => folderPath.length > 0);
     const excludeGlobs = filters.excludeGlobs.map(compileGlob);
+    const obsidianExcludedFiles =
+      filters.useObsidianExcludedFiles !== false
+        ? compileObsidianExcludedFilters(this.getObsidianExcludedFilters())
+        : [];
     const excludeTags = new Set(
       filters.excludeTags.map((tag) => tag.toLowerCase())
     );
@@ -154,6 +173,19 @@ export class Indexer {
           filePath === normalizedFolderPath ||
           filePath.startsWith(`${normalizedFolderPath}/`)
         ) {
+          excluded = true;
+          break;
+        }
+      }
+
+      if (excluded) {
+        continue;
+      }
+
+      // Match Obsidian's Excluded files setting the same way the app does:
+      // anchored, case-insensitive prefixes, or /regex/ entries.
+      for (const pattern of obsidianExcludedFiles) {
+        if (pattern.test(file.path)) {
           excluded = true;
           break;
         }
@@ -407,4 +439,30 @@ export class Indexer {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function compileObsidianExcludedFilters(filters: string[]): RegExp[] {
+  const patterns: RegExp[] = [];
+  for (const raw of filters) {
+    const filter = raw.trim();
+    if (filter.length === 0) continue;
+    try {
+      if (
+        filter.length > 2 &&
+        filter.startsWith('/') &&
+        filter.endsWith('/')
+      ) {
+        patterns.push(new RegExp(filter.substring(1, filter.length - 1), 'i'));
+      } else {
+        patterns.push(new RegExp(`^${escapeRegExp(filter)}`, 'i'));
+      }
+    } catch (error) {
+      console.error('Bad regex for Obsidian excluded files filter', error);
+    }
+  }
+  return patterns;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.?*+^$[\]\\(){}|-]/g, '\\$&');
 }

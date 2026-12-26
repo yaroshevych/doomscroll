@@ -126,6 +126,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   excludeFolders: [],
   excludeTags: [],
   excludeGlobs: [],
+  useObsidianExcludedFiles: true,
   searchQuery: '',
   frontmatterImageProps: ['cover', 'image', 'banner'],
   frontmatterBeforeProps: [],
@@ -289,6 +290,22 @@ export class DoomscrollSettingTab extends PluginSettingTab {
           desc: 'Exclude notes by tag, filename pattern, or folder',
           items: [{ type: 'group', cls: 'doomscroll-feed-filters', items: [
         {
+          name: "Use Obsidian's excluded files",
+          render: (setting) => {
+            setting
+              .setName("Use Obsidian's excluded files")
+              .setDesc("Also hide files excluded in Obsidian's Excluded files setting")
+              .addToggle((toggle) =>
+                toggle
+                  .setValue(filters.useObsidianExcludedFiles !== false)
+                  .onChange(async (value) => {
+                    filters.useObsidianExcludedFiles = value;
+                    await this.saveFeedSettings(filters);
+                  })
+              );
+          },
+        },
+        {
           name: 'Exclude tags',
           render: (setting) => {
             setting
@@ -351,6 +368,7 @@ export class DoomscrollSettingTab extends PluginSettingTab {
       excludeTags: [...DEFAULT_SETTINGS.excludeTags],
       excludeGlobs: [...DEFAULT_SETTINGS.excludeGlobs],
       excludeFolders: [...DEFAULT_SETTINGS.excludeFolders],
+      useObsidianExcludedFiles: DEFAULT_SETTINGS.useObsidianExcludedFiles,
       id,
     });
     for (const preview of Object.values(this.plugin.getFeedPreviews('default'))) {
@@ -415,6 +433,7 @@ export class DoomscrollSettingTab extends PluginSettingTab {
       excludeTags: [...defaults.excludeTags],
       excludeGlobs: [...defaults.excludeGlobs],
       excludeFolders: [...defaults.excludeFolders],
+      useObsidianExcludedFiles: defaults.useObsidianExcludedFiles,
     });
     await this.plugin.saveSettings();
     this.plugin.refreshFeedCommands();
@@ -462,6 +481,8 @@ export class DoomscrollSettingTab extends PluginSettingTab {
         return settings.excludeTags.join('\n');
       case 'excludeGlobs':
         return settings.excludeGlobs.join('\n');
+      case 'useObsidianExcludedFiles':
+        return settings.useObsidianExcludedFiles !== false;
       case 'frontmatterImageProps':
         return settings.frontmatterImageProps.join('\n');
       case 'frontmatterBeforeProps':
@@ -525,6 +546,10 @@ export class DoomscrollSettingTab extends PluginSettingTab {
       case 'excludeGlobs':
         if (typeof value !== 'string') return;
         settings.excludeGlobs = parseLines(value);
+        break;
+      case 'useObsidianExcludedFiles':
+        if (typeof value !== 'boolean') return;
+        settings.useObsidianExcludedFiles = value;
         break;
       case 'frontmatterImageProps':
         if (typeof value !== 'string') return;

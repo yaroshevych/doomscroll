@@ -1,4 +1,4 @@
-import { Plugin, normalizePath } from 'obsidian';
+import { EventRef, Plugin, normalizePath } from 'obsidian';
 import { FeedFilters, isPreviewSize, PluginData, StoredNotePreview } from './types';
 import { DEFAULT_SETTINGS, DoomscrollSettingTab } from './settings';
 import { Indexer } from './indexer';
@@ -94,7 +94,7 @@ export default class DoomscrollPlugin extends Plugin {
         migrated = true;
       }
     });
-    const feedOptionKeys = ['includeMediaOnlyNotes', 'showNonMarkdownFiles', 'simplifiedView', 'previewSize', 'openNoteBehavior', 'frontmatterImageProps', 'frontmatterBeforeProps', 'frontmatterAfterProps'] as const;
+    const feedOptionKeys = ['includeMediaOnlyNotes', 'showNonMarkdownFiles', 'simplifiedView', 'previewSize', 'openNoteBehavior', 'frontmatterImageProps', 'frontmatterBeforeProps', 'frontmatterAfterProps', 'useObsidianExcludedFiles'] as const;
     this.data.settings.additionalFeeds.forEach((feed) => {
       for (const key of feedOptionKeys) {
         if (feed[key] === undefined) {
@@ -179,6 +179,10 @@ export default class DoomscrollPlugin extends Plugin {
       migrated = true;
     }
 
+    if (!loadedData?.settings || !('useObsidianExcludedFiles' in loadedData.settings)) {
+      migrated = true;
+    }
+
     if (!isPreviewSize(this.data.settings.previewSize)) {
       this.data.settings.previewSize = 'medium';
       migrated = true;
@@ -204,6 +208,14 @@ export default class DoomscrollPlugin extends Plugin {
     this.indexer = new Indexer(this.app, this.data);
     this.registerEvent(this.app.metadataCache.on('changed', () => {
       this.indexer.markDirty();
+    }));
+    const vaultEvents = this.app.vault as unknown as {
+      on(event: 'config-changed', callback: (key: string) => void): EventRef;
+    };
+    this.registerEvent(vaultEvents.on('config-changed', (key) => {
+      if (key !== 'userIgnoreFilters') return;
+      this.indexer.markDirty();
+      this.scheduleViewRefresh();
     }));
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
       this.indexer.markDirty();

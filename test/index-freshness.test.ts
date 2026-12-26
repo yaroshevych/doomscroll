@@ -158,3 +158,32 @@ test('a rename redraws both views sharing a feed index', async () => {
   assert.deepEqual(first.paths, ['New.md']);
   assert.deepEqual(second.paths, ['New.md']);
 });
+
+test('uses Obsidian excluded files by default and can be turned off per feed', async () => {
+  (globalThis as any).window = { setTimeout, clearTimeout };
+  const files = ['Inbox/Note.md', 'Regex/Note.md', 'Notes/Keep.md'].map((path) => ({
+    path, extension: 'md', stat: { mtime: 1 },
+  }));
+  let ignoreFilters: string[] | null = ['inbox/', '/^regex\\//'];
+  const app = {
+    workspace: { getLeavesOfType: () => [] },
+    vault: {
+      on: () => {}, getFiles: () => files, cachedRead: async () => 'note',
+      getConfig: (key: string) => (key === 'userIgnoreFilters' ? ignoreFilters : undefined),
+    },
+    metadataCache: { on: () => {}, getFileCache: () => ({}) },
+  };
+  const plugin = new Plugin(app);
+  await plugin.onload();
+  plugin.data.settings.showNonMarkdownFiles = false;
+  await plugin.indexer.refreshIfStale();
+  assert.deepEqual(Object.keys(plugin.data.previews), ['Notes/Keep.md']);
+
+  ignoreFilters = ['inbox/'];
+  await plugin.indexer.refreshIfStale();
+  assert.deepEqual(Object.keys(plugin.data.previews).sort(), ['Notes/Keep.md', 'Regex/Note.md']);
+
+  plugin.data.settings.useObsidianExcludedFiles = false;
+  await plugin.indexer.refreshIfStale();
+  assert.deepEqual(Object.keys(plugin.data.previews).sort(), ['Inbox/Note.md', 'Notes/Keep.md', 'Regex/Note.md']);
+});

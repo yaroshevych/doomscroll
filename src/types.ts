@@ -16,6 +16,7 @@ export interface FeedFilters {
   excludeTags: string[];
   excludeGlobs: string[];
   excludeFolders: string[];
+  useObsidianExcludedFiles: boolean;
 }
 
 export interface PluginSettings {
@@ -34,6 +35,7 @@ export interface PluginSettings {
   excludeFolders: string[];
   excludeTags: string[];
   excludeGlobs: string[];
+  useObsidianExcludedFiles: boolean;
   searchQuery: string;
   frontmatterImageProps: string[];
   frontmatterBeforeProps: string[];
