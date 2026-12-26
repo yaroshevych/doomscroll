@@ -2,6 +2,7 @@ import { EventRef, Plugin, normalizePath } from 'obsidian';
 import { FeedFilters, isPreviewSize, PluginData, StoredNotePreview } from './types';
 import { DEFAULT_SETTINGS, DoomscrollSettingTab } from './settings';
 import { Indexer } from './indexer';
+import { pruneHistory } from './history';
 import { uuidv7 } from './uuid';
 import { DoomscrollView, VIEW_TYPE_DOOMSCROLL } from './view';
 
@@ -188,6 +189,12 @@ export default class DoomscrollPlugin extends Plugin {
       migrated = true;
     }
 
+    const normalizedHistory = pruneHistory(this.data.history, Date.now());
+    if (JSON.stringify(normalizedHistory) !== JSON.stringify(this.data.history)) {
+      this.data.history = normalizedHistory;
+      migrated = true;
+    }
+
     if (this.data.indexFormatVersion !== INDEX_FORMAT_VERSION) {
       // Rebuild cached metadata to apply the current image selection and
       // repair older media-only classifications.
@@ -214,7 +221,8 @@ export default class DoomscrollPlugin extends Plugin {
     };
     this.registerEvent(vaultEvents.on('config-changed', (key) => {
       if (key !== 'userIgnoreFilters') return;
-      this.indexer.markDirty();
+      // The index settings key includes Obsidian's excluded-files list, so
+      // only feeds using it will rebuild. Do not mark every feed dirty.
       this.scheduleViewRefresh();
     }));
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {

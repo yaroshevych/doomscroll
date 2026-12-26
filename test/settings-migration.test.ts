@@ -65,13 +65,37 @@ test('note metadata changes invalidate feed indexes even when no feed is open', 
   assert.equal(plugin.indexer.dirty, 1);
 });
 
-test('Obsidian excluded files changes invalidate the index and refresh views', async () => {
-  (globalThis as any).window = { setTimeout: () => 1, clearTimeout: () => {} };
+test('Obsidian excluded files changes trigger a view refresh', async () => {
+  let timeouts = 0;
+  (globalThis as any).window = {
+    setTimeout: () => ++timeouts,
+    clearTimeout: () => {},
+  };
   const plugin = await start(null);
   plugin.listeners['config-changed']('theme');
-  assert.equal(plugin.indexer.dirty, 0);
+  assert.equal(timeouts, 0);
   plugin.listeners['config-changed']('userIgnoreFilters');
-  assert.equal(plugin.indexer.dirty, 1);
+  assert.equal(timeouts, 1);
+});
+
+test('normalizes duplicate and stale history on load', async () => {
+  const now = Date.now();
+  const plugin = await start({
+    settings: { name: 'Default feed' },
+    previews: {},
+    history: [
+      { path: 'A.md', viewedAt: now - 2_000 },
+      { path: 'B.md', viewedAt: now - 1_000 },
+      { path: 'A.md', viewedAt: now - 500 },
+      { path: 'Old.md', viewedAt: now - 31 * 24 * 60 * 60 * 1000 },
+    ],
+    indexFormatVersion: 4,
+  });
+  assert.deepEqual(plugin.data.history, [
+    { path: 'A.md', viewedAt: now - 500 },
+    { path: 'B.md', viewedAt: now - 1_000 },
+  ]);
+  assert.equal(plugin.saved.length, 1);
 });
 
 test('enables Obsidian excluded files for migrated additional feeds', async () => {
@@ -98,7 +122,7 @@ test('migrates 0.2.0 single-feed settings and preserves them after restart', asy
     frontmatterBeforeProps: ['author'], frontmatterAfterProps: ['source', 'published'],
   };
   const previews = { 'Work.md': { mtime: 123, mediaOnly: false } };
-  const history = [{ path: 'Work.md', timestamp: 456 }];
+  const history = [{ path: 'Work.md', viewedAt: Date.now() }];
   const plugin = await start({ settings, previews, history, indexFormatVersion: 3 });
 
   assert.deepEqual(plugin.getFeedFilters('default'), {

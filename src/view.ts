@@ -824,6 +824,14 @@ export class DoomscrollView extends ItemView {
     }
     loadingEl?.remove();
 
+    // A settings or Obsidian config change can arrive while the initial index
+    // is building. refreshForCurrentSettings only records it then; apply it
+    // before choosing the first batch.
+    if (this.pendingSettingsRefresh) {
+      this.pendingSettingsRefresh = false;
+      await this.refreshForCurrentSettings();
+    }
+
     // Render batch
     this.hasRendered = true;
     this.renderBatchIntoContainer(bodyContainer);
