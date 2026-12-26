@@ -37,11 +37,14 @@ test('reset clears folders added during a fresh installation', async () => {
   await plugin.onload();
   plugin.data.settings.excludeFolders.push('Archive');
   plugin.data.settings.additionalFeeds.push({ id: 'feed', name: 'Feed' });
+  plugin.data.settings.useObsidianExcludedFiles = false;
   await plugin.settingTab.resetDefaultFeed();
   assert.deepEqual(plugin.data.settings.excludeFolders, []);
+  assert.equal(plugin.data.settings.useObsidianExcludedFiles, true);
   const fresh = new Plugin(app);
   await fresh.onload();
   assert.deepEqual(fresh.data.settings.excludeFolders, []);
+  assert.equal(fresh.data.settings.useObsidianExcludedFiles, true);
   assert.deepEqual(fresh.data.settings.additionalFeeds, []);
   clearTimeout(plugin.settingsRefreshTimer);
 });
@@ -159,12 +162,12 @@ test('a rename redraws both views sharing a feed index', async () => {
   assert.deepEqual(second.paths, ['New.md']);
 });
 
-test('uses Obsidian excluded files by default and can be turned off per feed', async () => {
+test('uses Obsidian excluded files by default and can be turned off', async () => {
   (globalThis as any).window = { setTimeout, clearTimeout };
-  const files = ['Inbox/Note.md', 'Regex/Note.md', 'Notes/Keep.md'].map((path) => ({
+  const files = ['Draft [1]/Note.md', 'Inbox/Note.md', 'Regex/Note.md', 'Notes/Keep.md'].map((path) => ({
     path, extension: 'md', stat: { mtime: 1 },
   }));
-  let ignoreFilters: string[] | null = ['inbox/', '/^regex\\//'];
+  let ignoreFilters: string[] | null = ['Draft [1]/', 'inbox/', '/^regex\\//'];
   const app = {
     workspace: { getLeavesOfType: () => [] },
     vault: {
@@ -180,10 +183,49 @@ test('uses Obsidian excluded files by default and can be turned off per feed', a
   assert.deepEqual(Object.keys(plugin.data.previews), ['Notes/Keep.md']);
 
   ignoreFilters = ['inbox/'];
-  await plugin.indexer.refreshIfStale();
-  assert.deepEqual(Object.keys(plugin.data.previews).sort(), ['Notes/Keep.md', 'Regex/Note.md']);
+  assert.equal(await plugin.indexer.refreshIfStale(), true);
+  assert.deepEqual(Object.keys(plugin.data.previews).sort(), ['Draft [1]/Note.md', 'Notes/Keep.md', 'Regex/Note.md']);
 
   plugin.data.settings.useObsidianExcludedFiles = false;
-  await plugin.indexer.refreshIfStale();
-  assert.deepEqual(Object.keys(plugin.data.previews).sort(), ['Inbox/Note.md', 'Notes/Keep.md', 'Regex/Note.md']);
+  assert.equal(await plugin.indexer.refreshIfStale(), true);
+  assert.deepEqual(Object.keys(plugin.data.previews).sort(), [
+    'Draft [1]/Note.md', 'Inbox/Note.md', 'Notes/Keep.md', 'Regex/Note.md',
+  ]);
+
+  ignoreFilters = ['notes/'];
+  assert.equal(await plugin.indexer.refreshIfStale(), false);
+  assert.deepEqual(Object.keys(plugin.data.previews).sort(), [
+    'Draft [1]/Note.md', 'Inbox/Note.md', 'Notes/Keep.md', 'Regex/Note.md',
+  ]);
+});
+
+test('applies Obsidian excluded files independently per feed', async () => {
+  (globalThis as any).window = { setTimeout, clearTimeout };
+  const files = ['Inbox/Note.md', 'Notes/Keep.md'].map((path) => ({
+    path, extension: 'md', stat: { mtime: 1 },
+  }));
+  const ignoreFilters = ['Inbox/'];
+  const app = {
+    workspace: { getLeavesOfType: () => [] },
+    vault: {
+      on: () => {}, getFiles: () => files, cachedRead: async () => 'note',
+      getConfig: (key: string) => (key === 'userIgnoreFilters' ? ignoreFilters : undefined),
+    },
+    metadataCache: { on: () => {}, getFileCache: () => ({}) },
+  };
+  const plugin = new Plugin(app);
+  await plugin.onload();
+  plugin.data.settings.showNonMarkdownFiles = false;
+  const extra = {
+    id: 'feed-2', name: 'Feed 2',
+    includeMediaOnlyNotes: true, showNonMarkdownFiles: false, simplifiedView: true,
+    previewSize: 'medium', openNoteBehavior: 'tab', frontmatterImageProps: [],
+    frontmatterBeforeProps: [], frontmatterAfterProps: [], searchQuery: '',
+    excludeTags: [], excludeGlobs: [], excludeFolders: [], useObsidianExcludedFiles: false,
+  };
+  plugin.data.settings.additionalFeeds.push(extra);
+  await plugin.indexer.refreshIfStale(undefined, false, plugin.data.settings, 'default');
+  await plugin.indexer.refreshIfStale(undefined, false, extra, extra.id);
+  assert.deepEqual(Object.keys(plugin.data.previews), ['Notes/Keep.md']);
+  assert.deepEqual(Object.keys(plugin.data.feedPreviews[extra.id]).sort(), ['Inbox/Note.md', 'Notes/Keep.md']);
 });

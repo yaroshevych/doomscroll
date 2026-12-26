@@ -20,6 +20,7 @@ test('changing default feed options does not invalidate another feed batch', () 
   const filters = {
     includeMediaOnlyNotes: true, showNonMarkdownFiles: true, frontmatterImageProps: ['cover'],
     searchQuery: '', excludeFolders: [], excludeTags: [], excludeGlobs: [],
+    useObsidianExcludedFiles: true,
   };
   const settings = {
     batchSize: 20, infiniteScroll: false, headerScrollsWithFeed: false,
@@ -33,6 +34,10 @@ test('changing default feed options does not invalidate another feed batch', () 
   settings.showNonMarkdownFiles = false;
   settings.frontmatterImageProps = ['image'];
   settings.openNoteBehavior = 'window';
+  assert.equal(view.getBatchSettingsKey(), original);
+  filters.useObsidianExcludedFiles = false;
+  assert.notEqual(view.getBatchSettingsKey(), original);
+  filters.useObsidianExcludedFiles = true;
   assert.equal(view.getBatchSettingsKey(), original);
   filters.excludeTags = ['private'];
   assert.notEqual(view.getBatchSettingsKey(), original);

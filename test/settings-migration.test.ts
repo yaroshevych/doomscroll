@@ -65,6 +65,27 @@ test('note metadata changes invalidate feed indexes even when no feed is open', 
   assert.equal(plugin.indexer.dirty, 1);
 });
 
+test('Obsidian excluded files changes invalidate the index and refresh views', async () => {
+  (globalThis as any).window = { setTimeout: () => 1, clearTimeout: () => {} };
+  const plugin = await start(null);
+  plugin.listeners['config-changed']('theme');
+  assert.equal(plugin.indexer.dirty, 0);
+  plugin.listeners['config-changed']('userIgnoreFilters');
+  assert.equal(plugin.indexer.dirty, 1);
+});
+
+test('enables Obsidian excluded files for migrated additional feeds', async () => {
+  const plugin = await start({
+    settings: {
+      name: 'Default feed',
+      additionalFeeds: [{ id: 'feed-2', name: 'Feed 2' }],
+    },
+    previews: {}, history: [], indexFormatVersion: 4,
+  });
+  assert.equal(plugin.data.settings.useObsidianExcludedFiles, true);
+  assert.equal(plugin.data.settings.additionalFeeds[0].useObsidianExcludedFiles, true);
+});
+
 test('migrates 0.2.0 single-feed settings and preserves them after restart', async () => {
   // All fields correspond to the single-feed settings shipped in 0.2.0.
   const settings = {
